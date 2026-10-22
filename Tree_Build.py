@@ -1,4 +1,5 @@
 import os 
+import math
 import numpy as np 
 import networkx as nx 
 import matplotlib.pyplot as plt
@@ -20,7 +21,7 @@ from OCP.TopoDS import TopoDS
 # OpenCASCADE geometric property and calculation modules 
 from OCP.BRepGProp import BRepGProp 
 from OCP.GProp import GProp_GProps 
-from OCP.BRepAdaptor import BRepAdaptor_Surface 
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface 
 from OCP.BRepTools import BRepTools
 from OCP.gp import gp_Pnt, gp_Vec
 
@@ -174,6 +175,7 @@ def build_face_adjacency_graph(step_file_path):
             [distance_from_centroid] + 
             normal_vector
         ) 
+        
          
         FAG.add_node( 
             final_id,  
@@ -188,6 +190,7 @@ def build_face_adjacency_graph(step_file_path):
     TopExp.MapShapesAndAncestors_s(main_shape, TopAbs_EDGE, TopAbs_FACE, edge_face_map) 
      
     for i in range(1, edge_face_map.Extent() + 1): 
+        edge_shape = TopoDS.Edge_s(edge_face_map.FindKey(i))
         face_list = edge_face_map.FindFromIndex(i) 
          
         if face_list.Extent() == 2:
@@ -197,7 +200,69 @@ def build_face_adjacency_graph(step_file_path):
             id_B = get_face_id(face_b)
              
             if id_A and id_B: 
-                FAG.add_edge(id_A, id_B) 
+                edge_properties = GProp_GProps()
+                BRepGProp.LinearProperties_s(edge_shape, edge_properties)
+                shared_edge_length = float(edge_properties.Mass())
+
+                normal_a = np.asarray(
+                    FAG.nodes[id_A]["x"][11:14],
+                    dtype=np.float64,
+                )
+                normal_b = np.asarray(
+                    FAG.nodes[id_B]["x"][11:14],
+                    dtype=np.float64,
+                )
+                normal_a_length = np.linalg.norm(normal_a)
+                normal_b_length = np.linalg.norm(normal_b)
+
+                if normal_a_length > 1e-12 and normal_b_length > 1e-12:
+                    normal_a /= normal_a_length
+                    normal_b /= normal_b_length
+                    normal_dot = float(
+                        np.clip(np.dot(normal_a, normal_b), -1.0, 1.0)
+                    )
+                    dihedral_angle = float(math.acos(normal_dot))
+                else:
+                    dihedral_angle = float("nan")
+
+                curve = BRepAdaptor_Curve(edge_shape)
+                middle_parameter = (
+                    curve.FirstParameter() + curve.LastParameter()
+                ) / 2.0
+                edge_point = gp_Pnt()
+                edge_tangent = gp_Vec()
+                curve.D1(middle_parameter, edge_point, edge_tangent)
+                tangent_length = math.sqrt(edge_tangent.SquareMagnitude())
+
+                if tangent_length <= 1e-12:
+                    convexity = "unknown"
+                    convexity_score = float("nan")
+                else:
+                    edge_tangent.Normalize()
+                    tangent = np.array(
+                        [edge_tangent.X(), edge_tangent.Y(), edge_tangent.Z()],
+                        dtype=np.float64,
+                    )
+                    if str(id_A) > str(id_B):
+                        normal_a, normal_b = normal_b, normal_a
+                    convexity_score = float(
+                        np.dot(np.cross(normal_a, normal_b), tangent)
+                    )
+                    if abs(convexity_score) <= 1e-8:
+                        convexity = "unknown"
+                    elif convexity_score > 0:
+                        convexity = "convex"
+                    else:
+                        convexity = "concave"
+
+                FAG.add_edge(
+                    id_A,
+                    id_B,
+                    shared_edge_length=shared_edge_length,
+                    dihedral_angle=dihedral_angle,
+                    convexity=convexity,
+                    convexity_score=convexity_score,
+                )
                  
     return FAG 
 
