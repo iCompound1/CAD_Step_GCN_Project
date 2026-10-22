@@ -178,7 +178,7 @@ def build_face_adjacency_graph(step_file_path):
 
 # --- Execution Test --- 
 if __name__ == "__main__": 
-    step_file = "C:/YourPath/YourPart_Config1.step"  
+    step_file = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files/Part1_0.step"  
      
     if os.path.exists(step_file): 
         graph = build_face_adjacency_graph(step_file) 
