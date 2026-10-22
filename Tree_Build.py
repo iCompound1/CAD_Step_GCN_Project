@@ -7,11 +7,13 @@ from OCP.TDocStd import TDocStd_Document
 from OCP.XCAFApp import XCAFApp_Application 
 from OCP.STEPCAFControl import STEPCAFControl_Reader 
 from OCP.XCAFDoc import XCAFDoc_DocumentTool 
-from OCP.TCollection import TCollection_AsciiString 
+from OCP.TCollection import TCollection_ExtendedString 
 from OCP.TDataStd import TDataStd_Name 
+from OCP.TDF import TDF_Label, TDF_LabelSequence 
 from OCP.TopExp import TopExp_Explorer, TopExp 
 from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE 
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape 
+from OCP.TopoDS import TopoDS 
 
 # OpenCASCADE geometric property and calculation modules 
 from OCP.BRepGProp import BRepGProp 
@@ -29,9 +31,9 @@ def build_face_adjacency_graph(step_file_path):
     FAG = nx.Graph() 
      
     # 1. Initialize the OpenCASCADE XDE metadata document 
-    app = XCAFApp_Application.GetApplication() 
-    doc = TDocStd_Document(TCollection_AsciiString("MDTV-XCAF")) 
-    app.NewDocument(TCollection_AsciiString("MDTV-XCAF"), doc) 
+    app = XCAFApp_Application.GetApplication_s() 
+    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF")) 
+    app.NewDocument(TCollection_ExtendedString("MDTV-XCAF"), doc) 
      
     # 2. Configure and read the STEP file 
     caf_reader = STEPCAFControl_Reader() 
@@ -42,16 +44,18 @@ def build_face_adjacency_graph(step_file_path):
         raise RuntimeError(f"Failed to parse STEP file: {step_file_path}") 
          
     # 3. Retrieve the main 3D solid body geometry 
-    shape_tool = XCAFDoc_DocumentTool.ShapeTool(doc.Main()) 
-    free_shapes = shape_tool.GetFreeShapes() 
+    shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()) 
+    free_shapes = TDF_LabelSequence() 
+    shape_tool.GetFreeShapes(free_shapes) 
     if free_shapes.IsEmpty(): 
         raise ValueError("The STEP file contains no valid solid bodies.") 
-    main_shape = free_shapes.Value(1) 
+    main_label = free_shapes.Value(1) 
+    main_shape = shape_tool.GetShape_s(main_label) 
      
     # Helper to look up embedded face name strings 
     def get_face_label(f_shape): 
-        label = shape_tool.FindSubShapeLabel(f_shape) 
-        if not label.IsNull(): 
+        label = TDF_Label() 
+        if shape_tool.FindSubShape(main_label, f_shape, label) and not label.IsNull(): 
             name_attr = TDataStd_Name() 
             if label.FindAttribute(TDataStd_Name.GetID(), name_attr): 
                 return str(name_attr.Get().ToCString()) 
@@ -65,11 +69,18 @@ def build_face_adjacency_graph(step_file_path):
 
     # ---- STEP 5: GENERATE NODES & CALCULATE GEOMETRIC FEATURES ---- 
     face_explorer = TopExp_Explorer(main_shape, TopAbs_FACE) 
-    face_to_id_map = {} 
+    face_records = []
+
+    def get_face_id(face):
+        for known_face, face_id in face_records:
+            if face.IsSame(known_face):
+                return face_id
+        return None
+
     unlabeled_counter = 0 
      
     while face_explorer.More(): 
-        current_face = face_explorer.Current() 
+        current_face = TopoDS.Face_s(face_explorer.Current()) 
         face_name = get_face_label(current_face) 
          
         if face_name and face_name.strip() != "": 
@@ -80,7 +91,7 @@ def build_face_adjacency_graph(step_file_path):
             unlabeled_counter += 1 
             y_label = 0  
              
-        face_to_id_map[current_face] = final_id 
+        face_records.append((current_face, final_id))
          
         # A. Calculate Area and Center of Mass (Centroid) 
         props = GProp_GProps() 
@@ -167,9 +178,11 @@ def build_face_adjacency_graph(step_file_path):
     for i in range(1, edge_face_map.Extent() + 1): 
         face_list = edge_face_map.FindFromIndex(i) 
          
-        if face_list.Extent() == 2: 
-            id_A = face_to_id_map.get(face_list.First()) 
-            id_B = face_to_id_map.get(face_list.Last()) 
+        if face_list.Extent() == 2:
+            face_a = TopoDS.Face_s(face_list.First())
+            face_b = TopoDS.Face_s(face_list.Last())
+            id_A = get_face_id(face_a)
+            id_B = get_face_id(face_b)
              
             if id_A and id_B: 
                 FAG.add_edge(id_A, id_B) 
@@ -184,11 +197,34 @@ if __name__ == "__main__":
         graph = build_face_adjacency_graph(step_file) 
         print("Success! Graph created.") 
         print(f"Total Nodes: {graph.number_of_nodes()}") 
-         
+        print(f"Total Edges: {graph.number_of_edges()}")
+       
         sample_node = list(graph.nodes())[0] 
-        x_vec = graph.nodes[sample_node]['x']
-        print(f"\nSample Node ID: {sample_node}") 
-        print(f" -> Feature Vector Size: {len(x_vec)}") 
-        print(f" -> Normal Vector (Nx, Ny, Nz): {x_vec[11:14]}") 
+        node_data = graph.nodes[sample_node]
+        x_vec = node_data["x"]
+
+        feature_names = [
+            "surface_is_plane",
+            "surface_is_cylinder",
+            "surface_is_cone",
+            "surface_is_sphere",
+            "surface_is_other",
+            "surface_area",
+            "edge_count",
+            "centroid_x",
+            "centroid_y",
+            "centroid_z",
+            "distance_from_global_centroid",
+            "normal_x",
+            "normal_y",
+            "normal_z",
+        ]
+
+        print(f"\nSample Node ID: {sample_node}")
+        print(f" -> Label (y): {node_data['y']}")
+        print(" -> Features:")
+        for name, value in zip(feature_names, x_vec):
+            print(f"    {name}: {value}")
+
     else: 
         print(f"File not found: {step_file}") 
