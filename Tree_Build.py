@@ -4,6 +4,8 @@ import numpy as np
 import networkx as nx
 import matplotlib.pyplot as plt
 from collections import Counter
+import torch
+from torch_geometric.data import Data
 # OpenCASCADE core modules
 from OCP.TDocStd import TDocStd_Document
 from OCP.XCAFApp import XCAFApp_Application
@@ -639,6 +641,10 @@ if __name__ == "__main__":
         print(f"\nSample Node ID: {sample_node}")
         print(f" -> Label (y): {node_data['y']}")
         print(" -> Features:")
+        print(Counter(
+            d["y"]
+            for _, d in graph.nodes(data=True)
+        ))
         for name, value in zip(feature_names, x_vec):
             print(f"    {name}: {value}")
 
