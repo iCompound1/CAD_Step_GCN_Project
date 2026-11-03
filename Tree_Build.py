@@ -48,12 +48,39 @@ from OCP.GeomAbs import (
 )
 from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
 from OCP.gp import gp_Pnt, gp_Vec, gp_Pnt2d
+import re
 
 EMPTY_STEP_NAMES = {"", "NONE", "NULL"}
 SMOOTH_ANGLE_TOL = 1e-3   # radians; below this an edge is treated as tangent/smooth
 UV_CLASSIFY_TOL = 1e-7
 
+CLASS_MAP = {
+    "NONE": 0,
+    "mtng_surface": 1,
+    "mtng_hole": 2,
+    "pin_surface": 3,
+    "trim_attach": 4,
+    "trim_attach_mtng": 5,
+    "weld_surface": 6
+}
 
+
+def normalize_surface_label(label):
+    label = label.strip()
+
+    # Collapse numbered mounting holes
+    label = re.sub(r'^mtng_hole_\d+$', 'mtng_hole', label)
+
+    # Collapse numbered trim attach faces
+    label = re.sub(r'^trim_attach_\d+$', 'trim_attach', label)
+
+    # Collapse numbered trim attach mounting faces
+    label = re.sub(r'^trim_attach_mtng_\d+$', 'trim_attach_mtng', label)
+
+    # Collapse numbered weld surfaces
+    label = re.sub(r'^weld_surface_\d+$', 'weld_surface', label)
+
+    return label
 # --------------------------------------------------------------------------
 # Helpers: STEP face names
 # --------------------------------------------------------------------------
@@ -321,14 +348,18 @@ def build_face_adjacency_graph(step_file_path):
     for face_index in range(1, n_faces + 1):
         current_face = faces[face_index]
         face_name = resolved_names[face_index] or ""
+        ######################################################################
+        raw_label = face_name
+        surface_label = normalize_surface_label(raw_label)
+        if surface_label == "":
+            surface_label = "NONE"
 
+        y_label = CLASS_MAP[surface_label]
         if face_name:
             final_id = face_name
-            y_label = 1
         else:
             final_id = f"unlabeled_{unlabeled_counter}"
             unlabeled_counter += 1
-            y_label = 0
 
         base_id = final_id
         duplicate_index = 2
@@ -389,13 +420,20 @@ def build_face_adjacency_graph(step_file_path):
             + [distance_from_centroid]
             + normal_vector
         )
-
         FAG.add_node(
             final_id,
             x=np.array(feature_vector, dtype=np.float32),
             y=y_label,
-            step_name=face_name or None,
+            surface_label=surface_label,
+            raw_label=raw_label
         )
+        
+        # FAG.add_node(
+        #     final_id,
+        #     x=np.array(feature_vector, dtype=np.float32),
+        #     y=y_label,
+        #     step_name=face_name or None,
+        # )
 
     # ---- STEP 6: GENERATE EDGES (FIND ADJACENT FACES VIA SHARED EDGES) ----
     edge_face_map = TopTools_IndexedDataMapOfShapeListOfShape()
@@ -485,8 +523,11 @@ def visualize_graph(graph, output_path="FAG_visualization.png", layout="spatial"
     layout="spring": connectivity-only layout (closeness does NOT mean the
         faces are close on the part). All nodes are labeled.
     """
-    labeled = [n for n in graph.nodes if graph.nodes[n]["y"] == 1]
-    unlabeled = [n for n in graph.nodes if graph.nodes[n]["y"] != 1]
+    labeled = [n for n in graph.nodes
+        if graph.nodes[n]["y"] != 0]
+
+    unlabeled = [n for n in graph.nodes
+        if graph.nodes[n]["y"] == 0]
 
     if layout == "spring":
         views = [("Spring layout (connectivity only)",
@@ -550,7 +591,10 @@ if __name__ == "__main__":
         print(f"Total Nodes: {graph.number_of_nodes()}")
         print(f"Total Edges: {graph.number_of_edges()}")
         print(f"Name lookup method: {graph.graph['name_lookup_method']}")
-        print(f"Labeled faces: {sum(d['y'] for _, d in graph.nodes(data=True))}")
+        print(
+            f"Labeled faces: "
+            f"{sum(1 for _, d in graph.nodes(data=True) if d['y'] != 0)}"
+        )
         print(f"Faces without a usable normal: {graph.graph['faces_without_normal']}")
         print(f"Single-face (seam/boundary) edges skipped: {graph.graph['single_face_edges']}")
         print(f"Non-manifold edges: {graph.graph['non_manifold_edges']}")
