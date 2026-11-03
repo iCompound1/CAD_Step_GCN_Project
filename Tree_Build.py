@@ -3,7 +3,7 @@ import math
 import numpy as np
 import networkx as nx
 import matplotlib.pyplot as plt
-
+from collections import Counter
 # OpenCASCADE core modules
 from OCP.TDocStd import TDocStd_Document
 from OCP.XCAFApp import XCAFApp_Application
@@ -563,7 +563,10 @@ def visualize_graph(graph, output_path="FAG_visualization.png", layout="spatial"
         )
         nx.draw_networkx_labels(
             graph, positions, ax=ax,
-            labels={n: str(n) for n in label_nodes},
+            labels={
+                n: graph.nodes[n]["surface_label"]
+                for n in label_nodes
+            },
             font_size=5, font_color="black", clip_on=False,
         )
         ax.set_title(title)
@@ -587,6 +590,14 @@ if __name__ == "__main__":
 
     if os.path.exists(step_file):
         graph = build_face_adjacency_graph(step_file)
+        print("\nClass distribution:")
+        counts = Counter(
+            d["surface_label"]
+            for _, d in graph.nodes(data=True)
+        )
+    
+        for label, count in sorted(counts.items()):
+            print(f"{label}: {count}")
         print("Success! Graph created.")
         print(f"Total Nodes: {graph.number_of_nodes()}")
         print(f"Total Edges: {graph.number_of_edges()}")
