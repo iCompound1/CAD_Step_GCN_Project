@@ -585,13 +585,106 @@ def visualize_graph(graph, output_path="FAG_visualization.png", layout="spatial"
     fig.savefig(output_path, dpi=300)
     plt.show()
 
+def graph_to_pyg(graph):
+    """
+    Convert a NetworkX Face Adjacency Graph into a
+    PyTorch Geometric Data object.
+    """
 
+    # Map node IDs (strings) -> integers
+    node_to_idx = {
+        node: idx
+        for idx, node in enumerate(graph.nodes())
+    }
+
+    # -------------------------
+    # Node features
+    # -------------------------
+    x = torch.tensor(
+        [graph.nodes[n]["x"] for n in graph.nodes()],
+        dtype=torch.float,
+    )
+
+    # -------------------------
+    # Node labels
+    # -------------------------
+    y = torch.tensor(
+        [graph.nodes[n]["y"] for n in graph.nodes()],
+        dtype=torch.long,
+    )
+
+    # -------------------------
+    # Edge connectivity
+    # -------------------------
+    edge_index = []
+
+    # -------------------------
+    # Edge features
+    # -------------------------
+    edge_attr = []
+
+    for u, v, data in graph.edges(data=True):
+
+        convexity_score = data["convexity_score"]
+
+        if np.isnan(convexity_score):
+            convexity_score = 0.0
+
+        features = [
+            data["shared_edge_length"],
+            data["shared_edge_count"],
+            data["dihedral_angle"],
+            convexity_score,
+            float(data["non_manifold"]),
+        ]
+
+        # PyG expects directed edges
+        edge_index.append([
+            node_to_idx[u],
+            node_to_idx[v],
+        ])
+
+        edge_index.append([
+            node_to_idx[v],
+            node_to_idx[u],
+        ])
+
+        edge_attr.append(features)
+        edge_attr.append(features)
+
+    edge_index = torch.tensor(
+        edge_index,
+        dtype=torch.long,
+    ).t().contiguous()
+
+    edge_attr = torch.tensor(
+        edge_attr,
+        dtype=torch.float,
+    )
+
+    return Data(
+        x=x,
+        edge_index=edge_index,
+        edge_attr=edge_attr,
+        y=y,
+    )
 # --- Execution Test ---
 if __name__ == "__main__":
     step_file = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files/Part1_0.step"
 
     if os.path.exists(step_file):
         graph = build_face_adjacency_graph(step_file)
+        # Build a PyTorch Geometric Data object from the NetworkX graph
+        data = graph_to_pyg(graph)
+
+        print("\nPyTorch Geometric Data Object")
+        print(torch.isnan(data.edge_attr).sum())
+        print(data)
+
+        print("\nx shape:", data.x.shape)
+        print("edge_index shape:", data.edge_index.shape)
+        print("edge_attr shape:", data.edge_attr.shape)
+        print("y shape:", data.y.shape)
         print("\nClass distribution:")
         counts = Counter(
             d["surface_label"]
