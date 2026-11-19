@@ -672,139 +672,164 @@ def graph_to_pyg(graph):
     )
 # --- Execution Test ---
 if __name__ == "__main__":
-    step_file = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files/Part1_0.step"
+    step_folder = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files"
+    graph_folder = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files"
 
-    if os.path.exists(step_file):
-        graph = build_face_adjacency_graph(step_file)
-        # Build a PyTorch Geometric Data object from the NetworkX graph
-        data = graph_to_pyg(graph)
-        
+    os.makedirs(graph_folder, exist_ok=True)
 
-        model = FaceClassifier()
+    for filename in os.listdir(step_folder):
 
-        model = FaceClassifier()
+        if not filename.lower().endswith((".step", ".stp")):
+            continue
 
-        optimizer = torch.optim.Adam(
-            model.parameters(),
-            lr=0.001
-        )
+        step_file = os.path.join(step_folder, filename)
 
-        criterion = torch.nn.CrossEntropyLoss()
-
-        for epoch in range(200):
-
-            model.train()
-
-            optimizer.zero_grad()
-
-            out = model(data)
-
-            loss = criterion(
-                out,
-                data.y
+        if os.path.exists(step_file):
+            graph = build_face_adjacency_graph(step_file)
+            # Build a PyTorch Geometric Data object from the NetworkX graph
+            data = graph_to_pyg(graph)
+            
+            output_file = os.path.join(
+                graph_folder,
+                os.path.splitext(filename)[0] + ".pt"
             )
 
-            loss.backward()
+            torch.save(data, output_file)
 
-            optimizer.step()
+            print(f"Saved: {output_file}")
+            data = torch.load(
+            "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files/Part1_0.pt",
+            weights_only=False
+)
 
-            if epoch % 20 == 0:
+            print(data)
+            continue
 
-                pred = out.argmax(dim=1)
+            model = FaceClassifier()
 
-                accuracy = (
-                    pred == data.y
-                ).float().mean()
+            model = FaceClassifier()
 
-                print(
-                    f"Epoch {epoch:03d} | "
-                    f"Loss: {loss:.4f} | "
-                    f"Accuracy: {accuracy:.4f}"
+            optimizer = torch.optim.Adam(
+                model.parameters(),
+                lr=0.001
+            )
+
+            criterion = torch.nn.CrossEntropyLoss()
+
+            for epoch in range(200):
+
+                model.train()
+
+                optimizer.zero_grad()
+
+                out = model(data)
+
+                loss = criterion(
+                    out,
+                    data.y
                 )
-        pred = model(data).argmax(dim=1)
-        print(torch.unique(pred, return_counts=True))
 
-        pred = model(data).argmax(dim=1)
+                loss.backward()
 
-        wrong = (pred != data.y).nonzero(as_tuple=True)[0]
+                optimizer.step()
 
-        print("Wrong nodes:", wrong)
+                if epoch % 20 == 0:
 
-        for idx in wrong:
-            print(
-                f"Node {idx.item()}: "
-                f"true={data.y[idx].item()}, "
-                f"pred={pred[idx].item()}"
+                    pred = out.argmax(dim=1)
+
+                    accuracy = (
+                        pred == data.y
+                    ).float().mean()
+
+                    print(
+                        f"Epoch {epoch:03d} | "
+                        f"Loss: {loss:.4f} | "
+                        f"Accuracy: {accuracy:.4f}"
+                    )
+            pred = model(data).argmax(dim=1)
+            print(torch.unique(pred, return_counts=True))
+
+            pred = model(data).argmax(dim=1)
+
+            wrong = (pred != data.y).nonzero(as_tuple=True)[0]
+
+            print("Wrong nodes:", wrong)
+
+            for idx in wrong:
+                print(
+                    f"Node {idx.item()}: "
+                    f"true={data.y[idx].item()}, "
+                    f"pred={pred[idx].item()}"
+                )
+
+            print("\nPyTorch Geometric Data Object")
+            print(torch.isnan(data.edge_attr).sum())
+            print(data)
+            print(data.x.dtype)
+            print(data.edge_attr.dtype)
+            print(data.y.dtype)
+            print("\nx shape:", data.x.shape)
+            print("edge_index shape:", data.edge_index.shape)
+            print("edge_attr shape:", data.edge_attr.shape)
+            print("y shape:", data.y.shape)
+            print("\nClass distribution:")
+            counts = Counter(
+                d["surface_label"]
+                for _, d in graph.nodes(data=True)
             )
+        
+            for label, count in sorted(counts.items()):
+                print(f"{label}: {count}")
+            print("Success! Graph created.")
+            print(f"Total Nodes: {graph.number_of_nodes()}")
+            print(f"Total Edges: {graph.number_of_edges()}")
+            print(f"Name lookup method: {graph.graph['name_lookup_method']}")
+            print(
+                f"Labeled faces: "
+                f"{sum(1 for _, d in graph.nodes(data=True) if d['y'] != 0)}"
+            )
+            print(f"Faces without a usable normal: {graph.graph['faces_without_normal']}")
+            print(f"Single-face (seam/boundary) edges skipped: {graph.graph['single_face_edges']}")
+            print(f"Non-manifold edges: {graph.graph['non_manifold_edges']}")
 
-        print("\nPyTorch Geometric Data Object")
-        print(torch.isnan(data.edge_attr).sum())
-        print(data)
-        print(data.x.dtype)
-        print(data.edge_attr.dtype)
-        print(data.y.dtype)
-        print("\nx shape:", data.x.shape)
-        print("edge_index shape:", data.edge_index.shape)
-        print("edge_attr shape:", data.edge_attr.shape)
-        print("y shape:", data.y.shape)
-        print("\nClass distribution:")
-        counts = Counter(
-            d["surface_label"]
-            for _, d in graph.nodes(data=True)
-        )
-    
-        for label, count in sorted(counts.items()):
-            print(f"{label}: {count}")
-        print("Success! Graph created.")
-        print(f"Total Nodes: {graph.number_of_nodes()}")
-        print(f"Total Edges: {graph.number_of_edges()}")
-        print(f"Name lookup method: {graph.graph['name_lookup_method']}")
-        print(
-            f"Labeled faces: "
-            f"{sum(1 for _, d in graph.nodes(data=True) if d['y'] != 0)}"
-        )
-        print(f"Faces without a usable normal: {graph.graph['faces_without_normal']}")
-        print(f"Single-face (seam/boundary) edges skipped: {graph.graph['single_face_edges']}")
-        print(f"Non-manifold edges: {graph.graph['non_manifold_edges']}")
+            counts = {}
+            for _, _, d in graph.edges(data=True):
+                counts[d["convexity"]] = counts.get(d["convexity"], 0) + 1
+            print(f"Edge convexity counts: {counts}")
 
-        counts = {}
-        for _, _, d in graph.edges(data=True):
-            counts[d["convexity"]] = counts.get(d["convexity"], 0) + 1
-        print(f"Edge convexity counts: {counts}")
+            sample_node = list(graph.nodes())[0]
+            node_data = graph.nodes[sample_node]
+            x_vec = node_data["x"]
 
-        sample_node = list(graph.nodes())[0]
-        node_data = graph.nodes[sample_node]
-        x_vec = node_data["x"]
+            feature_names = [
+                "surface_is_plane",
+                "surface_is_cylinder",
+                "surface_is_cone",
+                "surface_is_sphere",
+                "surface_is_other",
+                "surface_area",
+                "edge_count",
+                "centroid_x",
+                "centroid_y",
+                "centroid_z",
+                "distance_from_global_centroid",
+                "normal_x",
+                "normal_y",
+                "normal_z",
+            ]
 
-        feature_names = [
-            "surface_is_plane",
-            "surface_is_cylinder",
-            "surface_is_cone",
-            "surface_is_sphere",
-            "surface_is_other",
-            "surface_area",
-            "edge_count",
-            "centroid_x",
-            "centroid_y",
-            "centroid_z",
-            "distance_from_global_centroid",
-            "normal_x",
-            "normal_y",
-            "normal_z",
-        ]
+            print(f"\nSample Node ID: {sample_node}")
+            print(f" -> Label (y): {node_data['y']}")
+            print(" -> Features:")
+            print(Counter(
+                d["y"]
+                for _, d in graph.nodes(data=True)
+            ))
+            for name, value in zip(feature_names, x_vec):
+                print(f"    {name}: {value}")
 
-        print(f"\nSample Node ID: {sample_node}")
-        print(f" -> Label (y): {node_data['y']}")
-        print(" -> Features:")
-        print(Counter(
-            d["y"]
-            for _, d in graph.nodes(data=True)
-        ))
-        for name, value in zip(feature_names, x_vec):
-            print(f"    {name}: {value}")
+            visualize_graph(graph)
+            print("Graph visualization saved to FAG_visualization.png")
 
-        visualize_graph(graph)
-        print("Graph visualization saved to FAG_visualization.png")
-
-    else:
-        print(f"File not found: {step_file}")
+        else:
+            print(f"File not found: {step_file}")
