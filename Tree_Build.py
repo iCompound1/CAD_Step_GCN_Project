@@ -1,6 +1,7 @@
 import os
 import math
 import numpy as np
+from gnn_model import FaceClassifier
 import networkx as nx
 import matplotlib.pyplot as plt
 from collections import Counter
@@ -676,11 +677,71 @@ if __name__ == "__main__":
         graph = build_face_adjacency_graph(step_file)
         # Build a PyTorch Geometric Data object from the NetworkX graph
         data = graph_to_pyg(graph)
+        
+
+        model = FaceClassifier()
+
+        model = FaceClassifier()
+
+        optimizer = torch.optim.Adam(
+            model.parameters(),
+            lr=0.001
+        )
+
+        criterion = torch.nn.CrossEntropyLoss()
+
+        for epoch in range(200):
+
+            model.train()
+
+            optimizer.zero_grad()
+
+            out = model(data)
+
+            loss = criterion(
+                out,
+                data.y
+            )
+
+            loss.backward()
+
+            optimizer.step()
+
+            if epoch % 20 == 0:
+
+                pred = out.argmax(dim=1)
+
+                accuracy = (
+                    pred == data.y
+                ).float().mean()
+
+                print(
+                    f"Epoch {epoch:03d} | "
+                    f"Loss: {loss:.4f} | "
+                    f"Accuracy: {accuracy:.4f}"
+                )
+        pred = model(data).argmax(dim=1)
+        print(torch.unique(pred, return_counts=True))
+
+        pred = model(data).argmax(dim=1)
+
+        wrong = (pred != data.y).nonzero(as_tuple=True)[0]
+
+        print("Wrong nodes:", wrong)
+
+        for idx in wrong:
+            print(
+                f"Node {idx.item()}: "
+                f"true={data.y[idx].item()}, "
+                f"pred={pred[idx].item()}"
+            )
 
         print("\nPyTorch Geometric Data Object")
         print(torch.isnan(data.edge_attr).sum())
         print(data)
-
+        print(data.x.dtype)
+        print(data.edge_attr.dtype)
+        print(data.y.dtype)
         print("\nx shape:", data.x.shape)
         print("edge_index shape:", data.edge_index.shape)
         print("edge_attr shape:", data.edge_attr.shape)
