@@ -5,6 +5,7 @@ from gnn_model import FaceClassifier
 import networkx as nx
 import matplotlib.pyplot as plt
 from collections import Counter
+
 import torch
 from torch_geometric.data import Data
 # OpenCASCADE core modules
