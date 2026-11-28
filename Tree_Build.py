@@ -697,10 +697,10 @@ if __name__ == "__main__":
             torch.save(data, output_file)
 
             print(f"Saved: {output_file}")
-            data = torch.load(
-            "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files/Part1_0.pt",
-            weights_only=False
-)
+#             data = torch.load(
+#             "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files/Part1_0.pt",
+#             weights_only=False
+# )
 
             print(data)
             continue

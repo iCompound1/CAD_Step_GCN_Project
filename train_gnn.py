@@ -1,12 +1,30 @@
 # train_gnn.py
 
+from pathlib import Path
+
 import torch
+
 from gnn_model import FaceClassifier
 
-data = torch.load(
-    "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files/Part1_0.pt",
-    weights_only=False
+# ============================================================
+# Training Graph Folder
+# ============================================================
+
+TRAIN_FOLDER = Path(
+    "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/TRAIN_GRAPH_Files"
 )
+
+train_files = sorted(
+    TRAIN_FOLDER.glob("*.pt")
+)
+
+print(
+    f"Loaded {len(train_files)} training graphs"
+)
+
+# ============================================================
+# Model
+# ============================================================
 
 model = FaceClassifier()
 
@@ -17,45 +35,102 @@ optimizer = torch.optim.Adam(
 
 criterion = torch.nn.CrossEntropyLoss()
 
+# ============================================================
+# Training Loop
+# ============================================================
+
 for epoch in range(200):
 
     model.train()
 
-    optimizer.zero_grad()
+    epoch_loss = 0.0
+    correct = 0
+    total_nodes = 0
 
-    out = model(data)
+    for file_path in train_files:
 
-    loss = criterion(out, data.y)
+        data = torch.load(
+            file_path,
+            weights_only=False
+        )
 
-    loss.backward()
+        optimizer.zero_grad()
 
-    optimizer.step()
+        out = model(data)
 
-    if epoch % 20 == 0:
+        loss = criterion(
+            out,
+            data.y
+        )
+
+        loss.backward()
+
+        optimizer.step()
+
+        epoch_loss += loss.item()
 
         pred = out.argmax(dim=1)
 
-        accuracy = (
+        correct += (
             pred == data.y
-        ).float().mean()
+        ).sum().item()
+
+        total_nodes += data.y.size(0)
+
+    if epoch % 20 == 0:
+
+        accuracy = (
+            correct / total_nodes
+        )
 
         print(
             f"Epoch {epoch:03d} | "
-            f"Loss: {loss:.4f} | "
+            f"Loss: {epoch_loss:.4f} | "
             f"Accuracy: {accuracy:.4f}"
         )
-pred = model(data).argmax(dim=1)
-print(torch.unique(pred, return_counts=True))
 
-pred = model(data).argmax(dim=1)
+# ============================================================
+# Final Training Accuracy
+# ============================================================
 
-wrong = (pred != data.y).nonzero(as_tuple=True)[0]
+model.eval()
 
-print("Wrong nodes:", wrong)
+correct = 0
+total_nodes = 0
 
-for idx in wrong:
-    print(
-        f"Node {idx.item()}: "
-        f"true={data.y[idx].item()}, "
-        f"pred={pred[idx].item()}"
-    )
+with torch.no_grad():
+
+    for file_path in train_files:
+
+        data = torch.load(
+            file_path,
+            weights_only=False
+        )
+
+        pred = model(data).argmax(dim=1)
+
+        correct += (
+            pred == data.y
+        ).sum().item()
+
+        total_nodes += data.y.size(0)
+
+train_accuracy = correct / total_nodes
+
+print(
+    f"\nFinal Training Accuracy: "
+    f"{train_accuracy:.4f}"
+)
+
+# ============================================================
+# Save Model
+# ============================================================
+
+torch.save(
+    model.state_dict(),
+    "face_classifier.pt"
+)
+
+print(
+    "Model saved as face_classifier.pt"
+)
