@@ -27,9 +27,8 @@ TEST_FOLDER.mkdir(parents=True, exist_ok=True)
 # ============================================================
 # Reproducible split
 # ============================================================
-
-RANDOM_SEED = 42
-
+#RANDOM_SEED = 42
+RANDOM_SEED = 123
 random.seed(RANDOM_SEED)
 
 # ============================================================

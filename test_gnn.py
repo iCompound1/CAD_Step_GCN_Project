@@ -1,5 +1,10 @@
 # test_gnn.py
-
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix
+)
+import matplotlib.pyplot as plt
+from sklearn.metrics import ConfusionMatrixDisplay
 from pathlib import Path
 
 import torch
@@ -123,4 +128,23 @@ print(
         digits=4,
         zero_division=0
     )
+
+
 )
+cm = confusion_matrix(
+    all_true,
+    all_pred
+)
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=cm,
+    display_labels=CLASS_NAMES
+)
+
+disp.plot(
+    xticks_rotation=45,
+    cmap="Blues"
+)
+
+plt.tight_layout()
+plt.show()
