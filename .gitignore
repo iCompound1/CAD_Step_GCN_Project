@@ -5,3 +5,5 @@ __pycache__/
 GRAPH_Files/
 GRAPH_Files/Part1_0.pt
 STEP_Files/
+TEST_Graph_Files/
+TRAIN_Graph_Files/

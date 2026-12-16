@@ -4,7 +4,7 @@ from pathlib import Path
 
 import torch
 
-from gnn_model import FaceClassifier
+from APPendix1_gnn_model import FaceClassifier
 
 # ============================================================
 # Training Graph Folder
@@ -12,6 +12,7 @@ from gnn_model import FaceClassifier
 
 TRAIN_FOLDER = Path(
     "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/TRAIN_GRAPH_Files"
+   
 )
 
 train_files = sorted(
@@ -39,7 +40,7 @@ criterion = torch.nn.CrossEntropyLoss()
 # Training Loop
 # ============================================================
 
-for epoch in range(200):
+for epoch in range(20):
 
     model.train()
 
@@ -77,7 +78,7 @@ for epoch in range(200):
 
         total_nodes += data.y.size(0)
 
-    if epoch % 20 == 0:
+    if epoch % 1 == 0:
 
         accuracy = (
             correct / total_nodes

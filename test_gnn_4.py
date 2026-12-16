@@ -10,7 +10,7 @@ from pathlib import Path
 import torch
 from sklearn.metrics import classification_report
 
-from gnn_model import FaceClassifier
+from APPendix1_gnn_model import FaceClassifier
 
 # ============================================================
 # Test Graph Folder

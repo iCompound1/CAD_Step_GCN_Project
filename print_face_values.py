@@ -1,5 +1,5 @@
 import sys
-from Tree_Build import build_face_adjacency_graph
+from Tree_Build_1 import build_face_adjacency_graph
 
 # Usage: python print_face_values.py [step_file] [face_name ...]
 step_path = sys.argv[1] if len(sys.argv) > 1 else "STEP_Files/Part1_0.step"
