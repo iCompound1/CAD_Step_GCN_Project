@@ -672,8 +672,8 @@ def graph_to_pyg(graph):
     )
 # --- Execution Test ---
 if __name__ == "__main__":
-    step_folder = "/Volumes/DISK_IMG/deep_learning_CAD"# "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files"
-    graph_folder = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/GRAPH_Files"
+    step_folder = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files_Validate"# "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/STEP_Files"
+    graph_folder = "/Users/aryasabeti/Git-Repos/CAD_Step_GCN_Project/VALIDATE_GRAPH_Files"
 
     os.makedirs(graph_folder, exist_ok=True)
 
