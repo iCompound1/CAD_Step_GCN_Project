@@ -1,3 +1,14 @@
 .venv/
 __pycache__/
 *.pyc
+.DS_Store
+GRAPH_Files/
+GRAPH_Files/Part1_0.pt
+OUTPUT_GRAPH_Files/
+STEP_Files/
+TEST_Graph_Files/
+TRAIN_Graph_Files/
+STEP_Files_Validate/Part1_rev2.STEP
+STEP_Files_Validate/Part2.STEP
+VALIDATE_GRAPH_Files/Part1_rev2.pt
+VALIDATE_GRAPH_Files/Part2.pt
