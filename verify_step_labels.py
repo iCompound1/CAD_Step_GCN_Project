@@ -168,7 +168,7 @@ if __name__ == "__main__":
     print_step_report(step_faces, step_adjacency)
 
     try:
-        from Tree_Build import build_face_adjacency_graph
+        from Tree_Build_1 import build_face_adjacency_graph
     except Exception as error:   # OCP not installed / Tree_Build not importable
         print(f"\n(Skipping graph comparison: {error})")
     else:
