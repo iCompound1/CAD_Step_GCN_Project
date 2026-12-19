@@ -1,0 +1,238 @@
+# CAD STEP Face Graph and GNN
+
+This project reads CAD STEP files, creates a face-adjacency graph for each
+part, trains a graph neural network (GNN) to classify faces, and can run
+inference on additional parts.
+
+Run commands from the repository root. The scripts currently use a mixture of
+relative paths and absolute paths tied to the original developer's machine.
+Update the path constants described below before running them from another
+checkout or with a different dataset.
+
+## Requirements and installation
+
+Use Python 3.10 (the version used by the repository's existing virtual
+environment) and a C++-runtime-compatible installation of OpenCASCADE provided
+by `cadquery-ocp`.
+
+Create and activate a virtual environment:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+```
+
+Install the pinned packages:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+The requirements file does not list all imports used by the scripts. Install
+PyTorch, PyTorch Geometric, and scikit-learn as well:
+
+```bash
+python -m pip install torch torch-geometric scikit-learn
+```
+
+For GPU use or an environment where the default PyTorch wheel is unsuitable,
+install the PyTorch build appropriate for your operating system and hardware
+first, following the official PyTorch installation selector, then install
+`torch-geometric`. Matplotlib is used for confusion-matrix plots; NetworkX,
+NumPy, and OpenCASCADE are used in STEP graph extraction.
+
+Confirm the environment can import the main dependencies:
+
+```bash
+python -c "import OCP, torch, torch_geometric, networkx, numpy, matplotlib, sklearn"
+```
+
+## Data and class format
+
+- STEP inputs must be readable `.step` or `.stp` files. Face names in STEP
+  become labels after normalization.
+- `Tree_Build_1.py` creates one node per face and one edge per adjacent face
+  pair. Node features have 14 values; edge features have 5 values.
+- The model has 7 output classes. `Tree_Build_1.py` assigns IDs as follows:
+  `NONE=0`, `mtng_surface=1`, `mtng_hole=2`, `pin_surface=3`,
+  `trim_attach=4`, `trim_attach_mtng=5`, `weld_surface=6`.
+- Unrecognized/unnamed face names are assigned `NONE`. Numbered labels such as
+  `mtng_hole_5` are collapsed to their base class.
+- `.pt` graph files are PyTorch-serialized data and must be loaded only from
+  trusted sources.
+
+## Recommended training workflow
+
+### 1. Build graphs from STEP parts
+
+The batch entry point in `Tree_Build_1.py` currently reads from the hard-coded
+`STEP_Files_Validate` directory and writes graphs to
+`VALIDATE_GRAPH_Files`. To build the training data instead, change
+`step_folder` and `graph_folder` at the bottom of `Tree_Build_1.py` to your
+training STEP input directory and `GRAPH_Files`, respectively. Keep the output
+directory separate from the STEP input directory.
+
+Then run:
+
+```bash
+python Tree_Build_1.py
+```
+
+Expected output: one `<part-name>.pt` PyTorch Geometric graph in the configured
+output directory for every STEP input. The script prints the saved path and a
+summary of each `Data` object. The graph contains `x` (14 face features),
+`edge_index`, `edge_attr` (5 edge features), and `y` (face class IDs).
+
+For the checked-in defaults, graphs are written to `VALIDATE_GRAPH_Files`;
+`normalize_data_2.py` does not read that directory by default. Change the
+directories intentionally rather than assuming these defaults connect.
+
+### 2. Split and normalize graph data
+
+`normalize_data_2.py` reads raw `.pt` files from `GRAPH_Files`, shuffles them
+with seed `123`, uses the first 70% for training, and normalizes features using
+statistics calculated from the training split only. It writes normalized
+graphs to `TRAIN_GRAPH_Files` and `TEST_GRAPH_Files`.
+
+Its `GRAPH_FOLDER`, `TRAIN_FOLDER`, `TEST_FOLDER`, `RANDOM_SEED`, and 70/30
+split calculation are configured in the script. Update the three folder
+constants near the top if your data is elsewhere. Provide at least two graph
+files and enough training graphs for the training-statistics calculation.
+
+```bash
+python normalize_data_2.py
+```
+
+Expected output: printed train/test counts, node and edge normalization
+statistics, and `Done.` The output directories contain normalized `.pt`
+graphs plus `train_files.txt` and `test_files.txt` for the split. Rerunning
+this script replaces matching graph outputs; preserve any previous split you
+need to keep.
+
+### 3. Train the GNN
+
+`train_gnn_3.py` reads normalized graphs from `TRAIN_GRAPH_Files`, trains the
+`FaceClassifier` defined in `APPendix1_gnn_model.py` for 20 epochs, and saves
+the learned weights to `face_classifier.pt` in the current working directory.
+The training folder, epoch count, and learning rate (`0.001`) are set in the
+script.
+
+```bash
+python train_gnn_3.py
+```
+
+Expected output: number of loaded graphs, loss and training accuracy after
+each epoch, final training accuracy, and `Model saved as face_classifier.pt`.
+
+### 4. Evaluate on the held-out test split
+
+`test_gnn_4.py` loads normalized graphs from `TEST_GRAPH_Files` and loads
+`face_classifier.pt` from the current working directory. Update `TEST_FOLDER`
+if necessary. It uses the installed Matplotlib backend to show a confusion
+matrix.
+
+```bash
+python test_gnn_4.py
+```
+
+Expected output: number of test graphs, total/correct face counts, test
+accuracy, and a per-class classification report. A confusion-matrix plot is
+displayed interactively; the script does not save it.
+
+### 5. Run predictions on additional STEP parts
+
+First use `Tree_Build_1.py` to produce raw graph `.pt` files for the new parts.
+Then set the path constants at the top of
+`forward_pass_with_normalization.py`:
+
+- `INPUT_FOLDER`: raw graphs to predict (defaults to `VALIDATE_GRAPH_Files`).
+- `TRAIN_FOLDER`: raw, training-only graphs used to recompute normalization
+  statistics.
+- `MODEL_PATH`: trained `face_classifier.pt`.
+- `OUTPUT_FOLDER`: where normalized input graphs are saved.
+- `PLOT_CONFUSION`: whether to display a confusion matrix when ground-truth
+  labels are present.
+
+Run:
+
+```bash
+python forward_pass_with_normalization.py
+```
+
+Expected output: per-file prediction counts and numeric class IDs, followed by
+the processed-graph count. When input graphs include labels, it also prints
+accuracy and a classification report and can show a confusion-matrix window.
+The normalized graph files are saved in `OUTPUT_FOLDER`.
+
+**Important:** `normalize_data_2.py` writes *normalized* graphs into
+`TRAIN_GRAPH_Files`, but the inference script recomputes statistics as though
+its `TRAIN_FOLDER` contains *raw* graphs. Point inference at the appropriate
+raw training-only source; using the current default can produce incorrect
+normalization. Also, the `CLASS_NAMES` order in the inference/evaluation
+scripts lists `mtng_hole` before `mtng_surface`, while `Tree_Build_1.py` and
+the training labels use the opposite order. Numeric prediction IDs remain
+the model output; class names and per-class metrics should not be trusted
+until these orders are made consistent.
+
+## Utility and validation scripts
+
+These scripts are optional checks/tools, not required steps in training.
+
+### Inspect a STEP graph's feature values
+
+```bash
+python check_graph.py [path/to/part.step]
+python print_face_values.py [path/to/part.step] [face_name ...]
+```
+
+Both default to `STEP_Files/Part1_0.step` when no path is supplied.
+`check_graph.py` prints feature width, non-finite value count, the sum of face
+class IDs (although the script labels this as a labeled-face count), graph
+metadata, and convexity counts. Its embedded sample comments expect 14
+features and a class-ID sum of 19 for the referenced sample. The
+`print_face_values.py` script prints each requested face's surface type, area,
+and centroid; without face names it checks `mtng_surface`, `mtng_hole_5`, and
+`weld_surface_1`.
+
+### Verify STEP labels and topology
+
+```bash
+python verify_step_labels.py path/to/part.step
+```
+
+This script parses STEP text without OpenCASCADE and reports faces, named
+faces, surface types, and adjacency. It also attempts to compare the parsed
+STEP data to the graph builder. The checked-in comparison import references
+`Tree_Build.py`, while the builder in this repository is
+`Tree_Build_1.py`; as written, the STEP-only report still runs, but the
+graph-comparison section will be skipped unless that import is corrected.
+
+### Test convexity calculations
+
+```bash
+python test_convexity.py
+```
+
+Creates temporary cube and L-prism STEP files, checks expected face/edge
+counts, convexity, dihedral angles, and outward normals, and prints PASS/FAIL
+results plus a final summary. Temporary files are removed automatically.
+
+## Script reference and configuration
+
+| File | Purpose | Important settings / outputs |
+| --- | --- | --- |
+| `Tree_Build_1.py` | STEP-to-face-graph extraction and PyG conversion | `step_folder` / `graph_folder` in `__main__`; outputs `.pt` graph files |
+| `APPendix1_gnn_model.py` | Defines `FaceClassifier`; imported by training and inference | 14 node inputs, 5 edge inputs, 7 class outputs; not run directly |
+| `normalize_data_2.py` | Split raw graph files and normalize features | Folder constants, seed, split ratio, selected columns; normalized train/test `.pt` and split lists |
+| `train_gnn_3.py` | Train the GNN | `TRAIN_FOLDER`, 20 epochs, learning rate; writes `face_classifier.pt` |
+| `test_gnn_4.py` | Evaluate on test graphs | `TEST_FOLDER`, model path relative to current directory; prints metrics and displays plot |
+| `forward_pass_with_normalization.py` | Normalize and predict on input graphs | Folder/model constants and plot switch; outputs normalized graphs, predictions, and optional metrics |
+| `check_graph.py` | Print graph diagnostics for one STEP file | Optional STEP path argument |
+| `print_face_values.py` | Print feature values for named faces | Optional STEP path and face-name arguments |
+| `verify_step_labels.py` | Independently parse STEP topology and compare labels | Required STEP path argument; comparison import currently needs the builder module name updated |
+| `test_convexity.py` | Regression checks for geometric/convexity calculations | No arguments; creates only temporary STEP files |
+
+Most scripts have no command-line options for directories or model paths;
+edit their constants as listed above. The two graph inspection scripts accept
+an optional STEP path, and `print_face_values.py` accepts optional face names.

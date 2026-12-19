@@ -1,7 +1,7 @@
 import sys
 import numpy as np
 from collections import Counter
-from Tree_Build import build_face_adjacency_graph
+from Tree_Build_1 import build_face_adjacency_graph
 
 step_path = sys.argv[1] if len(sys.argv) > 1 else "STEP_Files/Part1_0.step"
 g = build_face_adjacency_graph(step_path)

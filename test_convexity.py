@@ -21,7 +21,7 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFa
 from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
 from OCP.gp import gp_Pnt, gp_Vec
 
-from Tree_Build import build_face_adjacency_graph
+from Tree_Build_1 import build_face_adjacency_graph
 
 
 def write_step(shape, path):
